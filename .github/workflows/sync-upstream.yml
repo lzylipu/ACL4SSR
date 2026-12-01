@@ -1,0 +1,53 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure git
+        run: |
+          git config user.name "lzylipu-bot"
+          git config user.email "lzylipu-bot@users.noreply.github.com"
+
+      - name: Snapshot local customizations
+        run: |
+          git remote add upstream https://github.com/ACL4SSR/ACL4SSR.git 2>/dev/null || git remote set-url upstream https://github.com/ACL4SSR/ACL4SSR.git
+          git fetch upstream master
+          BASE=$(git merge-base upstream/master HEAD)
+          git diff --name-only $BASE HEAD > /tmp/custom_files.txt
+          while read f; do [ -n "$f" ] && mkdir -p "/tmp/snapshot/$(dirname "$f")" && cp "$f" "/tmp/snapshot/$f"; done < /tmp/custom_files.txt
+          echo "Customized files:"; cat /tmp/custom_files.txt
+
+      - name: Merge upstream
+        run: |
+          git merge --no-edit -X theirs upstream/master || true
+          while read f; do
+            [ -n "$f" ] && [ -f "/tmp/snapshot/$f" ] && cp "/tmp/snapshot/$f" "$f" && git add "$f"
+          done < /tmp/custom_files.txt
+          git status --short
+
+      - name: Commit restored customizations
+        run: |
+          if ! git diff --cached --quiet; then
+            git commit -m "Restore local customizations after upstream merge"
+          fi
+
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.PUSH_TOKEN }}
+        run: |
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/lzylipu/ACL4SSR.git"
+          git push origin HEAD:master
