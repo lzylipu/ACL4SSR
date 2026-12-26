@@ -1,5 +1,65 @@
 # SSR去广告规则/GFWList规则/Clash规则碎片
 
+## 本 fork 定制说明
+
+本仓库 fork 自 [ACL4SSR/ACL4SSR](https://github.com/ACL4SSR/ACL4SSR)。除上游 ACL、Clash 规则外，本 fork 增加了 GFWList 转换脚本和 Mihomo MRS 规则产物：
+
+- `scripts/gfwlist_parser.py`：下载并解析 [gfwlist/gfwlist](https://github.com/gfwlist/gfwlist)，生成 ACL、Clash Providers 和 Ruleset 文件，同时拆分 MRS 转换所需的域名/IP 输入。
+- `Clash/Providers/*_domain.yaml`、`Clash/Providers/*_ip.yaml`，以及 `Clash/Ruleset/*_domain.list`、`Clash/Ruleset/*_ip.list`：MRS 转换输入，不是另一套需要单独维护的规则。
+- `Clash/mrs/*.mrs`：供 Mihomo（Clash.Meta）`rule-providers` 使用的二进制规则；域名文件使用 `behavior: domain`，IP 文件使用 `behavior: ipcidr`，格式均为 `format: mrs`。
+- `scripts/tests/test_mrs_domain_patterns.py`：检查原始 Clash 规则保持不变，以及 `DOMAIN` / `DOMAIN-SUFFIX` 到 MRS 域名模式的转换。
+
+原始 `DOMAIN-SUFFIX,example.com` 规则仍保留在 Providers/Ruleset 中；生成 MRS 输入时转换为 `+.example.com`，使根域名和子域名都能匹配。
+
+### MRS 更新状态
+
+**MRS 自动更新已彻底停用，`Clash/mrs/` 是仓库中现有版本的静态快照，不再承诺每日更新。** `.github/workflows-disabled/update.yml.disabled` 仅保留完整转换命令作为手动复现参考，不会被 GitHub Actions 执行，也不要仅改回 `.yml` 后缀就直接恢复定时任务。
+
+当前 `.github/workflows/sync-upstream.yml` 只负责合并上游 ACL4SSR 改动，**不会运行解析脚本，也不会重建 MRS**；同步上游后，现有 MRS 不会自动跟随变化。
+
+### 手动重新生成
+
+在仓库根目录运行解析脚本：
+
+```bash
+python3 scripts/gfwlist_parser.py
+```
+
+该命令需要联网下载 GFWList，并会更新以下生成文件及相应 `_domain` / `_ip` 转换输入：
+
+- `Acl/fullgfwlist.acl`
+- `Clash/Providers/ProxyGFWlist.yaml`、`Clash/Providers/UnBan.yaml`
+- `Clash/Ruleset/ProxyGFWlist.list`、`Clash/Ruleset/UnBan.list`
+
+随后准备 [Mihomo](https://github.com/MetaCubeX/mihomo/releases) 可执行文件，使用 `convert-ruleset` 转换。单文件示例：
+
+```bash
+# YAML 域名规则 → MRS domain
+./mihomo convert-ruleset domain yaml \
+  Clash/Providers/ProxyGFWlist_domain.yaml \
+  Clash/mrs/ProxyGFWlist_domain.mrs
+
+# YAML IP 规则 → MRS ipcidr
+./mihomo convert-ruleset ipcidr yaml \
+  Clash/Providers/ChinaIp_ip.yaml \
+  Clash/mrs/ChinaIp_ip.mrs
+
+# text 域名规则 → MRS domain
+./mihomo convert-ruleset domain text \
+  Clash/Ruleset/ProxyGFWlist_domain.list \
+  Clash/mrs/ProxyGFWlist_domain.mrs
+```
+
+需要批量重建全部 MRS 时，按 `.github/workflows-disabled/update.yml.disabled` 中 `Convert to mrs format` 步骤的循环执行即可。运行已有测试：
+
+```bash
+python3 -m unittest discover -s scripts/tests -v
+```
+
+---
+
+## 上游项目说明
+
 * 项目基于CC-BY-SA-4.0协议发布  [![CC-BY-SA-4.0](https://licensebuttons.net/l/by-sa/4.0/88x31.png)](https://creativecommons.org/licenses/by-sa/4.0/deed.zh)
 * 仅推荐未root的安卓手机使用。
 * Telegram频道订阅地址：**[https://t.me/ACL4SSR](https://t.me/ACL4SSR)**

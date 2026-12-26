@@ -1,3 +1,5 @@
+# 已彻底停用：Clash/mrs 按静态快照维护，本文件仅保留手动复现命令。
+# 不要在未恢复完整维护前把后缀改回 .yml；sync-upstream.yml 也不会重建 MRS。
 name: Update GFWList Rules
 
 on:
